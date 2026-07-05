@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resume Analyzer – ATS Dashboard | {{ analysis.extracted_data.name }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body>
+
+    <header>
+        <div class="nav-container">
+            <a href="/" class="logo">
+                <svg viewBox="0 0 24 24">
+                    <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
+                </svg>
+                <span>Resume Analyzer</span>
+            </a>
+            <div class="nav-actions">
+                <button id="theme-toggle" class="theme-toggle" title="Toggle Light/Dark Theme">
+                    <!-- Dynamic theme icon injected by JS -->
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-container" style="padding-top: 3rem;">
+        
+        <!-- Top Toolbar -->
+        <div class="result-header-row">
+            <a href="/" class="btn-secondary">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                    <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>
+                </svg>
+                Upload New Resume
+            </a>
+            <a href="/download-report" class="btn-primary">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                    <path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/>
+                </svg>
+                Download PDF Report
+            </a>
+        </div>
+
+        {% if analysis.is_demo %}
+        <div class="demo-banner">
+            <svg viewBox="0 0 24 24" width="20" height="20">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>
+            </svg>
+            <div>
+                <strong>Demo Mode Active:</strong> This report is generated using customizable mock templates. Configure the <code>GEMINI_API_KEY</code> environment variable to run dynamic AI reviews on your resume files.
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Version Comparison Widget -->
+        {% if analysis.previous_version %}
+            {% set prev_score = analysis.previous_version.score %}
+            {% set current_score = analysis.ats_score %}
+            {% set delta = current_score - prev_score %}
+            <div class="version-comparison-banner">
+                <div class="comp-text">
+                    Found previous resume version from <strong>{{ analysis.previous_version.date.split(' ')[0] }}</strong> (Score: <strong>{{ prev_score }}</strong>). 
+                    Your current score is <strong>{{ current_score }}</strong>.
+                </div>
+                {% if delta > 0 %}
+                    <span class="comp-badge positive">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+                            <path d="M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z"/>
+                        </svg>
+                        +{{ delta }} Score Increase
+                    </span>
+                {% elif delta < 0 %}
+                    <span class="comp-badge negative">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+                            <path d="M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z"/>
+                        </svg>
+                        {{ delta }} Score Drop
+                    </span>
+                {% else %}
+                    <span class="comp-badge" style="background: rgba(148, 163, 184, 0.1); color: var(--text-muted);">
+                        No Change in Score
+                    </span>
+                {% endif %}
+            </div>
+        {% endif %}
+
+        <!-- Dashboard Hero Stats (Score and Meter Progress Bars) -->
+        <div class="dashboard-hero-grid" id="ats-score-dashboard" data-score="{{ analysis.ats_score }}">
+            
+            <!-- Circular Score Meter -->
+            <div class="glass-card score-circle-container">
+                <div class="score-chart">
+                    <svg viewBox="0 0 180 180">
+                        <circle class="circle-bg" cx="90" cy="90" r="80"></circle>
+                        {% set score = analysis.ats_score %}
+                        {% set score_class = "low" %}
+                        {% if score >= 80 %}
+                            {% set score_class = "high" %}
+                        {% elif score >= 60 %}
+                            {% set score_class = "medium" %}
+                        {% endif %}
+                        <circle class="circle-fill {{ score_class }}" cx="90" cy="90" r="80"></circle>
+                    </svg>
+                    <div class="score-text">
+                        <div class="score-number">{{ score }}</div>
+                        <div class="score-label">ATS SCORE</div>
+                    </div>
+                </div>
+                
+                <div class="score-feedback-text" style="color: {% if score >= 80 %}var(--success){% elif score >= 60 %}var(--warning){% else %}var(--danger){% endif %};">
+                    {% if score >= 80 %}Excellent Match!{% elif score >= 60 %}Good (Needs Tweak){% else %}Poor Compatibility{% endif %}
+                </div>
+            </div>
+
+            <!-- Stats Bars -->
+            <div class="glass-card stats-bars">
+                <!-- Skill Match -->
+                <div class="stat-item">
+                    <div class="stat-label-row">
+                        <span>Keyword/Skill Match</span>
+                        <span class="stat-value">{{ analysis.skill_match_percentage }}%</span>
+                    </div>
+                    <div class="stat-track">
+                        <div class="stat-fill {% if analysis.skill_match_percentage >= 80 %}success{% elif analysis.skill_match_percentage >= 60 %}warning{% endif %}" id="skill-match-fill" data-val="{{ analysis.skill_match_percentage }}"></div>
+                    </div>
+                </div>
+
+                <!-- Completeness -->
+                <div class="stat-item">
+                    <div class="stat-label-row">
+                        <span>Profile Completeness</span>
+                        <span class="stat-value">{{ analysis.completeness_percentage }}%</span>
+                    </div>
+                    <div class="stat-track">
+                        <div class="stat-fill {% if analysis.completeness_percentage >= 80 %}success{% elif analysis.completeness_percentage >= 60 %}warning{% endif %}" id="completeness-fill" data-val="{{ analysis.completeness_percentage }}"></div>
+                    </div>
+                </div>
+
+                <!-- Readability -->
+                <div class="stat-item">
+                    <div class="stat-label-row">
+                        <span>Layout & Readability</span>
+                        <span class="stat-value">{{ analysis.readability_score }}%</span>
+                    </div>
+                    <div class="stat-track">
+                        <div class="stat-fill {% if analysis.readability_score >= 80 %}success{% elif analysis.readability_score >= 60 %}warning{% endif %}" id="readability-fill" data-val="{{ analysis.readability_score }}"></div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Job Compatibility Details (if J.D. was uploaded) -->
+        {% if analysis.job_compatibility and analysis.job_compatibility.match_percentage is not none %}
+        <div class="glass-card" style="margin-bottom: 2rem; border-left: 4px solid var(--primary);">
+            <h3 class="section-title">Job Compatibility Analysis</h3>
+            <p style="margin: 0.5rem 0 1rem 0; font-size: 1.05rem;">
+                Target Job Match: <strong style="color: var(--primary);">{{ analysis.job_compatibility.match_percentage }}%</strong>
+            </p>
+            <p style="color: var(--text-secondary); line-height: 1.6;">{{ analysis.job_compatibility.compatibility_feedback }}</p>
+            
+            {% if analysis.job_compatibility.missing_required_keywords %}
+                <div style="margin-top: 1.25rem;">
+                    <h4 style="font-size: 0.95rem; margin-bottom: 0.5rem; color: var(--text-primary);">Missing Crucial Keywords:</h4>
+                    <div class="skills-tags-wrap">
+                        {% for kw in analysis.job_compatibility.missing_required_keywords %}
+                            <span class="skill-tag missing">{{ kw }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- Skill Gap Analysis Section -->
+        <div class="glass-card" style="margin-bottom: 2rem;">
+            <h3 class="section-title">Skill Gap Analysis</h3>
+            <p style="margin-bottom: 1.5rem;">Compare your present skills with common industry expectations and job requirements.</p>
+            
+            <div class="skills-comparison-table">
+                <!-- Present Skills -->
+                <div class="skills-column">
+                    <h4 class="present">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+                        </svg>
+                        Present Skills ({{ analysis.extracted_data.skills|length }})
+                    </h4>
+                    <div class="skills-tags-wrap">
+                        {% if analysis.extracted_data.skills %}
+                            {% for skill in analysis.extracted_data.skills %}
+                                <span class="skill-tag present">✔ {{ skill }}</span>
+                            {% endfor %}
+                        {% else %}
+                            <span style="color: var(--text-muted); font-size: 0.9rem;">No parsed skills detected.</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Missing Skills -->
+                <div class="skills-column">
+                    <h4 class="missing">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                            <path d="M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm5 13.59L15.59 17 12 13.41 8.41 17 7 15.59 10.59 12 7 8.41 8.41 7 12 10.59 15.59 7 17 8.41 13.41 12 17 15.59z"/>
+                        </svg>
+                        Missing Technical Skills ({{ analysis.missing_skills_technical|length }})
+                    </h4>
+                    <div class="skills-tags-wrap">
+                        {% if analysis.missing_skills_technical %}
+                            {% for skill in analysis.missing_skills_technical %}
+                                <span class="skill-tag missing">✘ {{ skill }}</span>
+                            {% endfor %}
+                        {% else %}
+                            <span style="color: var(--success); font-size: 0.9rem;">No major technical skills missing!</span>
+                        {% endif %}
+                    </div>
+                    
+                    {% if analysis.missing_skills_soft %}
+                        <h4 class="soft" style="margin-top: 1rem; color: var(--secondary);">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                                <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>
+                            </svg>
+                            Suggested Soft Skills ({{ analysis.missing_skills_soft|length }})
+                        </h4>
+                        <div class="skills-tags-wrap">
+                            {% for skill in analysis.missing_skills_soft %}
+                                <span class="skill-tag soft">✦ {{ skill }}</span>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Strengths and Weaknesses -->
+        <div class="cards-container-grid">
+            
+            <div class="glass-card">
+                <h3 class="section-title">Key Strengths</h3>
+                <div class="suggestion-list" style="margin-top: 1.5rem;">
+                    {% if analysis.strengths %}
+                        {% for str in analysis.strengths %}
+                            <div class="suggestion-card strength">
+                                <div class="suggestion-bullet">✔</div>
+                                <div class="suggestion-content">
+                                    {{ str }}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        <p style="color: var(--text-muted);">No major strengths highlighted.</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="glass-card">
+                <h3 class="section-title">Weaknesses & Gaps</h3>
+                <div class="suggestion-list" style="margin-top: 1.5rem;">
+                    {% if analysis.weaknesses %}
+                        {% for weak in analysis.weaknesses %}
+                            <div class="suggestion-card weakness">
+                                <div class="suggestion-bullet">✘</div>
+                                <div class="suggestion-content">
+                                    {{ weak }}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        <p style="color: var(--success);">No major weaknesses found!</p>
+                    {% endif %}
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Actionable Suggestions Accordion -->
+        <div class="glass-card" style="margin-bottom: 2rem;">
+            <h3 class="section-title">Actionable Suggestions</h3>
+            <p style="margin-bottom: 2rem;">Implement these detailed recommendations to optimize your resume impact and match recruiting indices.</p>
+
+            {% if analysis.career_objective %}
+            <div class="improvement-category-block">
+                <h4 class="improvement-category-title">AI-Optimized Career Objective</h4>
+                <div class="suggestion-card neutral" style="background: rgba(99, 102, 241, 0.03);">
+                    <div class="suggestion-bullet">★</div>
+                    <div class="suggestion-content">
+                        <strong>Tailored Bio:</strong>
+                        <i style="line-height: 1.6; display: block; margin-top: 4px;">"{{ analysis.career_objective }}"</i>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if analysis.recommended_keywords %}
+            <div class="improvement-category-block">
+                <h4 class="improvement-category-title">ATS Resume Keywords Optimizer</h4>
+                <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 0.75rem;">Integrate these search-friendly keywords into your project and experience descriptions:</p>
+                <div class="skills-tags-wrap">
+                    {% for word in analysis.recommended_keywords %}
+                        <span class="skill-tag" style="background: rgba(99, 102, 241, 0.05); color: var(--text-primary); border-color: var(--border-card);">+ {{ word }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if analysis.formatting_suggestions or analysis.grammar_suggestions %}
+            <div class="improvement-category-block">
+                <h4 class="improvement-category-title">Formatting & Structural Suggestions</h4>
+                <div class="suggestion-list">
+                    {% for sug in analysis.formatting_suggestions %}
+                        <div class="suggestion-card neutral">
+                            <div class="suggestion-bullet">#</div>
+                            <div class="suggestion-content">
+                                <strong>Formatting:</strong> {{ sug }}
+                            </div>
+                        </div>
+                    {% endfor %}
+                    {% for sug in analysis.grammar_suggestions %}
+                        <div class="suggestion-card neutral">
+                            <div class="suggestion-bullet">✎</div>
+                            <div class="suggestion-content">
+                                <strong>Language / Grammar:</strong> {{ sug }}
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if analysis.recommended_certifications or analysis.recommended_projects %}
+            <div class="improvement-category-block" style="margin-bottom: 0;">
+                <h4 class="improvement-category-title">Upskilling Recommendations</h4>
+                <div class="suggestion-list">
+                    {% for cert in analysis.recommended_certifications %}
+                        <div class="suggestion-card neutral">
+                            <div class="suggestion-bullet">🎓</div>
+                            <div class="suggestion-content">
+                                <strong>Recommended Certification:</strong> {{ cert }}
+                            </div>
+                        </div>
+                    {% endfor %}
+                    {% for proj in analysis.recommended_projects %}
+                        <div class="suggestion-card neutral">
+                            <div class="suggestion-bullet">💻</div>
+                            <div class="suggestion-content">
+                                <strong>Suggested Practical Project:</strong> {{ proj }}
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Extracted Resume Content -->
+        <div class="glass-card" style="margin-bottom: 2rem;">
+            <h3 class="section-title">Parsed Resume Structure</h3>
+            <p style="margin-bottom: 1.5rem;">Below is the raw structure parsed from your document used for the ATS score calculations.</p>
+            
+            <div class="meta-details-list">
+                <div class="meta-detail-item">
+                    <span class="meta-detail-label">Name:</span>
+                    <span class="meta-detail-value">{{ analysis.extracted_data.name }}</span>
+                </div>
+                <div class="meta-detail-item">
+                    <span class="meta-detail-label">Email:</span>
+                    <span class="meta-detail-value">{{ analysis.extracted_data.email }}</span>
+                </div>
+                <div class="meta-detail-item">
+                    <span class="meta-detail-label">Phone:</span>
+                    <span class="meta-detail-value">{{ analysis.extracted_data.phone }}</span>
+                </div>
+                
+                {% if analysis.extracted_data.education %}
+                <div class="meta-detail-item" style="flex-direction: column; gap: 0.25rem;">
+                    <span class="meta-detail-label">Education:</span>
+                    <ul style="padding-left: 1.25rem; font-size: 0.95rem; color: var(--text-secondary);">
+                        {% for edu in analysis.extracted_data.education %}
+                            <li style="margin-bottom: 4px;">{{ edu }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+
+                {% if analysis.extracted_data.experience %}
+                <div class="meta-detail-item" style="flex-direction: column; gap: 0.25rem; margin-top: 0.5rem;">
+                    <span class="meta-detail-label">Experience:</span>
+                    <ul style="padding-left: 1.25rem; font-size: 0.95rem; color: var(--text-secondary);">
+                        {% for exp in analysis.extracted_data.experience %}
+                            <li style="margin-bottom: 4px;">{{ exp }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+
+                {% if analysis.extracted_data.projects %}
+                <div class="meta-detail-item" style="flex-direction: column; gap: 0.25rem; margin-top: 0.5rem;">
+                    <span class="meta-detail-label">Projects:</span>
+                    <ul style="padding-left: 1.25rem; font-size: 0.95rem; color: var(--text-secondary);">
+                        {% for proj in analysis.extracted_data.projects %}
+                            <li style="margin-bottom: 4px;">{{ proj }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+                
+                {% if analysis.extracted_data.certifications %}
+                <div class="meta-detail-item" style="flex-direction: column; gap: 0.25rem; margin-top: 0.5rem;">
+                    <span class="meta-detail-label">Certifications:</span>
+                    <ul style="padding-left: 1.25rem; font-size: 0.95rem; color: var(--text-secondary);">
+                        {% for cert in analysis.extracted_data.certifications %}
+                            <li style="margin-bottom: 4px;">{{ cert }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Industry Suggestions and Concluding Recruiter Feedback -->
+        <div class="glass-card">
+            <h3 class="section-title">Overall Recruiter Feedback</h3>
+            <p style="margin: 1.5rem 0 1rem 0; line-height: 1.6; font-size: 1.05rem; color: var(--text-primary);">
+                {{ analysis.overall_feedback }}
+            </p>
+            
+            {% if analysis.industry_suggestions %}
+                <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-card);">
+                    <h4 style="font-size: 0.95rem; margin-bottom: 0.5rem; color: var(--text-primary);">Industry Specific Advice:</h4>
+                    <ul style="padding-left: 1.25rem; font-size: 0.9rem; color: var(--text-secondary);">
+                        {% for tip in analysis.industry_suggestions %}
+                            <li style="margin-bottom: 4px;">{{ tip }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+        </div>
+
+    </main>
+
+    <footer>
+        <div class="nav-container" style="justify-content: center; padding: 0;">
+            <p>&copy; 2026 Resume Analyzer. All rights reserved. Powered by Google Gemini AI.</p>
+        </div>
+    </footer>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
